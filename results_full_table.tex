@@ -1,0 +1,72 @@
+\begin{longtable}{rrrrrr}
+\caption{完整运行结果}\label{tab:full_results}\\
+\toprule
+$n$ & 进程数 & 版本 & 运行时间/ms & 加速比 & 最大绝对误差 \\
+\midrule
+\endfirsthead
+\toprule
+$n$ & 进程数 & 版本 & 运行时间/ms & 加速比 & 最大绝对误差 \\
+\midrule
+\endhead
+256 & 1 & \texttt{serial} & 0.6221 & 1.0000 & 0.00e+00 \\ 
+256 & 1 & \texttt{serial\_avx} & 1.2133 & 0.5127 & 0.00e+00 \\ 
+256 & 1 & \texttt{mpi\_cyclic} & 0.7005 & 0.8881 & 0.00e+00 \\ 
+256 & 1 & \texttt{mpi\_block} & 0.6589 & 0.9441 & 0.00e+00 \\ 
+256 & 1 & \texttt{mpi\_cyclic\_avx} & 1.2727 & 0.4888 & 0.00e+00 \\ 
+512 & 1 & \texttt{serial} & 5.4481 & 1.0000 & 0.00e+00 \\ 
+512 & 1 & \texttt{serial\_avx} & 10.7547 & 0.5066 & 0.00e+00 \\ 
+512 & 1 & \texttt{mpi\_cyclic} & 5.5713 & 0.9779 & 0.00e+00 \\ 
+512 & 1 & \texttt{mpi\_block} & 5.6440 & 0.9653 & 0.00e+00 \\ 
+512 & 1 & \texttt{mpi\_cyclic\_avx} & 10.9985 & 0.4953 & 0.00e+00 \\ 
+1024 & 1 & \texttt{serial} & 45.3706 & 1.0000 & 0.00e+00 \\ 
+1024 & 1 & \texttt{serial\_avx} & 85.8053 & 0.5288 & 0.00e+00 \\ 
+1024 & 1 & \texttt{mpi\_cyclic} & 44.5706 & 1.0179 & 0.00e+00 \\ 
+1024 & 1 & \texttt{mpi\_block} & 44.9155 & 1.0101 & 0.00e+00 \\ 
+1024 & 1 & \texttt{mpi\_cyclic\_avx} & 86.4615 & 0.5247 & 0.00e+00 \\ 
+256 & 2 & \texttt{serial} & 0.6089 & 1.0000 & 0.00e+00 \\ 
+256 & 2 & \texttt{serial\_avx} & 1.2312 & 0.4946 & 0.00e+00 \\ 
+256 & 2 & \texttt{mpi\_cyclic} & 0.8672 & 0.7021 & 0.00e+00 \\ 
+256 & 2 & \texttt{mpi\_block} & 0.5787 & 1.0522 & 0.00e+00 \\ 
+256 & 2 & \texttt{mpi\_cyclic\_avx} & 0.9367 & 0.6500 & 0.00e+00 \\ 
+512 & 2 & \texttt{serial} & 5.7578 & 1.0000 & 0.00e+00 \\ 
+512 & 2 & \texttt{serial\_avx} & 10.9761 & 0.5246 & 0.00e+00 \\ 
+512 & 2 & \texttt{mpi\_cyclic} & 6.0764 & 0.9476 & 0.00e+00 \\ 
+512 & 2 & \texttt{mpi\_block} & 6.9488 & 0.8286 & 0.00e+00 \\ 
+512 & 2 & \texttt{mpi\_cyclic\_avx} & 9.1018 & 0.6326 & 0.00e+00 \\ 
+1024 & 2 & \texttt{serial} & 46.6215 & 1.0000 & 0.00e+00 \\ 
+1024 & 2 & \texttt{serial\_avx} & 84.2534 & 0.5533 & 0.00e+00 \\ 
+1024 & 2 & \texttt{mpi\_cyclic} & 36.5914 & 1.2741 & 0.00e+00 \\ 
+1024 & 2 & \texttt{mpi\_block} & 45.2867 & 1.0295 & 0.00e+00 \\ 
+1024 & 2 & \texttt{mpi\_cyclic\_avx} & 60.4582 & 0.7711 & 0.00e+00 \\ 
+256 & 4 & \texttt{serial} & 0.6220 & 1.0000 & 0.00e+00 \\ 
+256 & 4 & \texttt{serial\_avx} & 1.2969 & 0.4796 & 0.00e+00 \\ 
+256 & 4 & \texttt{mpi\_cyclic} & 0.6914 & 0.8996 & 0.00e+00 \\ 
+256 & 4 & \texttt{mpi\_block} & 0.7031 & 0.8847 & 0.00e+00 \\ 
+256 & 4 & \texttt{mpi\_cyclic\_avx} & 0.7697 & 0.8081 & 0.00e+00 \\ 
+512 & 4 & \texttt{serial} & 5.8732 & 1.0000 & 0.00e+00 \\ 
+512 & 4 & \texttt{serial\_avx} & 11.3560 & 0.5172 & 0.00e+00 \\ 
+512 & 4 & \texttt{mpi\_cyclic} & 6.9778 & 0.8417 & 0.00e+00 \\ 
+512 & 4 & \texttt{mpi\_block} & 5.9678 & 0.9841 & 0.00e+00 \\ 
+512 & 4 & \texttt{mpi\_cyclic\_avx} & 8.9234 & 0.6582 & 0.00e+00 \\ 
+1024 & 4 & \texttt{serial} & 45.2152 & 1.0000 & 0.00e+00 \\ 
+1024 & 4 & \texttt{serial\_avx} & 84.4803 & 0.5352 & 0.00e+00 \\ 
+1024 & 4 & \texttt{mpi\_cyclic} & 36.2120 & 1.2486 & 0.00e+00 \\ 
+1024 & 4 & \texttt{mpi\_block} & 40.7990 & 1.1082 & 0.00e+00 \\ 
+1024 & 4 & \texttt{mpi\_cyclic\_avx} & 50.2656 & 0.8995 & 0.00e+00 \\ 
+256 & 8 & \texttt{serial} & 0.6257 & 1.0000 & 0.00e+00 \\ 
+256 & 8 & \texttt{serial\_avx} & 1.1822 & 0.5293 & 0.00e+00 \\ 
+256 & 8 & \texttt{mpi\_cyclic} & 0.6196 & 1.0098 & 0.00e+00 \\ 
+256 & 8 & \texttt{mpi\_block} & 0.7921 & 0.7899 & 0.00e+00 \\ 
+256 & 8 & \texttt{mpi\_cyclic\_avx} & 0.7654 & 0.8175 & 0.00e+00 \\ 
+512 & 8 & \texttt{serial} & 5.9545 & 1.0000 & 0.00e+00 \\ 
+512 & 8 & \texttt{serial\_avx} & 11.8706 & 0.5016 & 0.00e+00 \\ 
+512 & 8 & \texttt{mpi\_cyclic} & 8.8090 & 0.6760 & 0.00e+00 \\ 
+512 & 8 & \texttt{mpi\_block} & 7.1575 & 0.8319 & 0.00e+00 \\ 
+512 & 8 & \texttt{mpi\_cyclic\_avx} & 9.8366 & 0.6053 & 0.00e+00 \\ 
+1024 & 8 & \texttt{serial} & 47.9678 & 1.0000 & 0.00e+00 \\ 
+1024 & 8 & \texttt{serial\_avx} & 89.9894 & 0.5330 & 0.00e+00 \\ 
+1024 & 8 & \texttt{mpi\_cyclic} & 39.4981 & 1.2144 & 0.00e+00 \\ 
+1024 & 8 & \texttt{mpi\_block} & 38.0998 & 1.2590 & 0.00e+00 \\ 
+1024 & 8 & \texttt{mpi\_cyclic\_avx} & 46.5798 & 1.0298 & 0.00e+00 \\ 
+\bottomrule
+\end{longtable}

@@ -1,0 +1,24 @@
+\begin{table}[H]
+\centering
+\small
+\caption{汇编文件中的部分 SIMD 指令和 MPI 符号统计}
+\label{tab:asm}
+\begin{tabular}{lr}
+\toprule
+指令或符号 & 出现次数 \\
+\midrule
+\texttt{vdivpd} & 10 \\ 
+\texttt{vfnmadd213pd} & 3 \\ 
+\texttt{vfnmadd132pd} & 5 \\ 
+\texttt{vmovupd} & 44 \\ 
+\texttt{vmovapd} & 20 \\ 
+\texttt{vbroadcastsd} & 7 \\ 
+\texttt{xmm} & 517 \\ 
+\texttt{ymm} & 55 \\ 
+\texttt{MPI\_Bcast} & 6 \\ 
+\texttt{MPI\_Barrier} & 3 \\ 
+\texttt{MPI\_Init} & 2 \\ 
+\texttt{MPI\_Finalize} & 2 \\ 
+\bottomrule
+\end{tabular}
+\end{table}

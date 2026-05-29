@@ -1,0 +1,12 @@
+*.exe
+*.o
+*.obj
+*.out
+*.aux
+*.log
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+.vscode/
+build/

@@ -1,0 +1,284 @@
+\documentclass[UTF8,a4paper,12pt]{ctexart}
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2.5cm,bottom=2.5cm}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{url}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue}
+\renewcommand{\thetable}{\arabic{section}.\arabic{table}}
+\renewcommand{\thefigure}{\arabic{section}.\arabic{figure}}
+\setlength{\parindent}{2em}
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    numbers=left,
+    numberstyle=\tiny,
+    frame=single,
+    columns=fullflexible,
+    keywordstyle=\color{blue},
+    commentstyle=\color{gray},
+    stringstyle=\color{teal}
+}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{0.2cm}
+\includegraphics[width=0.72\textwidth]{images/NKU.png}\\[2.8cm]
+{\zihao{2}\bfseries 计算机学院\\[0.6cm]}
+{\zihao{2}\bfseries 并行程序设计实验报告\\[2.0cm]}
+{\zihao{1}\bfseries 普通高斯消去算法的 MPI 并行化\\[2.2cm]}
+{\zihao{3} 姓名：林科融\\[0.4cm]}
+{\zihao{3} 学号：2413121\\[0.4cm]}
+{\zihao{3} 专业：计算机科学与技术\\[0.8cm]}
+{\footnotesize GitHub 项目链接：待上传后填写}\\[1.6cm]
+{\zihao{3} 2026 年 5 月 29 日}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\section{实验目的}
+本实验继续选择普通高斯消去法作为并行化对象，在前两次 SIMD 与 Pthread/OpenMP 实验的基础上，完成 x86 平台上的基础 MPI 并行化实验。实验目标如下：
+\begin{enumerate}
+    \item 分析普通高斯消去算法的数据依赖关系，确定适合 MPI 进程级并行的任务划分方式；
+    \item 设计并实现 MPI 循环行划分和连续块划分两种基础任务分配策略；
+    \item 在 MPI 版本中结合 AVX SIMD 内层向量化，比较进程级并行和数据级并行叠加后的效果；
+    \item 在不同矩阵规模和不同 MPI 进程数下测试运行时间、加速比和正确性误差；
+    \item 讨论 MPI 与 Pthread/OpenMP、SIMD 的结合方式，并通过汇编代码观察 SIMD 指令和 MPI 通信符号。
+\end{enumerate}
+
+\section{问题描述与串行算法}
+普通高斯消去法每轮选择第 $k$ 行作为主元行，先归一化主元行，再使用主元行消去下方各行。本文不考虑选主元，重点研究算法并行化结构。串行核心代码如下。
+
+\begin{lstlisting}[language=C++,caption={普通高斯消去串行核心代码}]
+for (int k = 0; k < n; ++k) {
+    double pivot = A[k][k];
+    for (int j = k + 1; j < n; ++j) {
+        A[k][j] = A[k][j] / pivot;
+    }
+    A[k][k] = 1.0;
+
+    for (int i = k + 1; i < n; ++i) {
+        double factor = A[i][k];
+        for (int j = k + 1; j < n; ++j) {
+            A[i][j] = A[i][j] - factor * A[k][j];
+        }
+        A[i][k] = 0.0;
+    }
+}
+\end{lstlisting}
+
+外层 $k$ 循环存在强数据依赖，第 $k+1$ 轮必须等待第 $k$ 轮完成。对于固定的 $k$，下方各行的消去任务互不写同一内存区域，只共同读取第 $k$ 行主元行。因此 MPI 并行化的基本思路是：由当前主元行的所属进程负责归一化，然后把主元行广播给所有进程；各进程再并行更新自己负责的若干行。
+
+\section{MPI 并行化设计}
+\subsection{总体通信与计算流程}
+MPI 版本中，每个进程保存完整矩阵的一份副本，但只有某一行所属的进程负责维护该行的更新结果。每一轮 $k$ 的流程如下：
+\begin{enumerate}
+    \item 根据任务划分规则确定第 $k$ 行所属进程；
+    \item 该进程对第 $k$ 行进行归一化；
+    \item 使用 \texttt{MPI\_Bcast} 将第 $k$ 行从所属进程广播给所有进程；
+    \item 各进程更新自己负责的下方行；
+    \item 所有轮次结束后，将最终每一行从其所属进程广播出来，使主进程得到完整结果。
+\end{enumerate}
+
+核心伪代码如下。
+\begin{lstlisting}[language=C++,caption={MPI 高斯消去核心流程}]
+for (int k = 0; k < n; ++k) {
+    owner = owner_of_row(k);
+    if (rank == owner) {
+        normalize_row(A, k);
+    }
+    MPI_Bcast(&A[k][k], n - k, MPI_DOUBLE, owner, MPI_COMM_WORLD);
+
+    for (int i = k + 1; i < n; ++i) {
+        if (owner_of_row(i) == rank) {
+            update_row(A, k, i);
+        }
+    }
+}
+\end{lstlisting}
+
+\subsection{循环行划分策略}
+循环划分中，第 $i$ 行所属进程为
+\[
+owner(i) = i \bmod p,
+\]
+其中 $p$ 为 MPI 进程数。该策略实现简单，并且在高斯消去后期剩余行数逐渐减少时，仍能比较均匀地把剩余行分散给不同进程。因此循环划分通常具有较好的负载均衡性。
+
+\subsection{连续块划分策略}
+连续块划分中，矩阵行被分成若干连续区间，每个进程负责一个区间。设块大小为
+\[
+block = \left\lceil \frac{n}{p} \right\rceil,
+\]
+则第 $i$ 行所属进程近似为 $\lfloor i / block \rfloor$。该策略具有较好的空间局部性，但在高斯消去后期，部分进程负责的行可能已经全部被处理完，负载均衡性可能弱于循环划分。
+
+\section{与 AVX SIMD 的结合}
+MPI 负责不同进程之间的行级任务划分，AVX SIMD 负责单个进程内部同一行连续列元素的向量化。本文实现 \texttt{mpi\_cyclic\_avx} 版本，即外层使用 MPI 循环行划分，内层使用 AVX 更新每一行。
+
+\begin{lstlisting}[language=C++,caption={AVX 行消去核心代码}]
+__m256d vfactor = _mm256_set1_pd(factor);
+for (; j <= n - 4; j += 4) {
+    __m256d target = _mm256_loadu_pd(&A[i][j]);
+    __m256d pivot_row = _mm256_loadu_pd(&A[k][j]);
+    __m256d result = _mm256_fnmadd_pd(vfactor, pivot_row, target);
+    _mm256_storeu_pd(&A[i][j], result);
+}
+\end{lstlisting}
+
+该结构与前两次作业保持一致：SIMD 处理细粒度数据并行，MPI 处理更粗粒度的进程级并行。由于本实验的 MPI 版本每一轮都要广播主元行，若通信和访存开销占比过高，AVX 的计算收益也可能被抵消。
+
+\section{测试矩阵生成与正确性检验}
+直接生成随机矩阵可能导致不选主元的高斯消去出现零主元或极小主元。为保证实验稳定，程序先生成主对角线非零的随机上三角矩阵 $U$，再通过若干次低编号行到高编号行的随机倍加构造单位下三角矩阵 $L$，最终得到
+\[
+A = LU.
+\]
+由于 $U$ 的主对角线元素非零，$L$ 的主对角线为 $1$，该矩阵适合不选主元的高斯消去。
+
+程序以串行版本结果为参考，计算并行版本与串行版本之间的最大绝对误差：
+\[
+E_{max}=\max_{i,j}|A_{serial}(i,j)-A_{parallel}(i,j)|.
+\]
+
+\section{实验环境与运行方式}
+\begin{table}[H]
+\centering
+\caption{实验环境}
+\begin{tabular}{ll}
+\toprule
+项目 & 配置 \\
+\midrule
+开发环境 & VSCode + MSYS2 UCRT64 + Microsoft MPI \\
+操作系统 & Windows \\
+编译器 & \texttt{mpicxx} / \texttt{g++} \\
+主要编译选项 & \texttt{-std=c++17 -O3 -march=native} \\
+MPI 运行命令 & \texttt{mpiexec} \\
+计时方法 & \texttt{MPI\_Wtime} 与 \texttt{std::chrono} \\
+重复次数 & 3 次，取中位数 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Windows MSYS2 + Microsoft MPI 下使用如下命令编译和运行：
+\begin{lstlisting}[language=bash,caption={Windows 下编译与运行命令}]
+mpicxx -std=c++17 -O3 -march=native .\src\main.cpp -o gauss_mpi.exe
+del results.csv
+mpiexec -n 1 .\gauss_mpi.exe --sizes 256,512,1024 --reps 3 --csv results.csv --append
+mpiexec -n 2 .\gauss_mpi.exe --sizes 256,512,1024 --reps 3 --csv results.csv --append
+mpiexec -n 4 .\gauss_mpi.exe --sizes 256,512,1024 --reps 3 --csv results.csv --append
+mpiexec -n 8 .\gauss_mpi.exe --sizes 256,512,1024 --reps 3 --csv results.csv --append
+\end{lstlisting}
+
+生成汇编代码的命令如下：
+\begin{lstlisting}[language=bash,caption={生成汇编代码命令}]
+mpicxx -std=c++17 -O3 -march=native -S .\src\main.cpp -o gauss_mpi.s
+\end{lstlisting}
+
+\section{实验设计}
+主实验比较表 \ref{tab:versions} 中的五个算法版本，并在 $n=256,512,1024$ 三种矩阵规模和 $1,2,4,8$ 四种进程数下测试运行时间。
+
+\begin{table}[H]
+\centering
+\caption{算法版本说明}
+\label{tab:versions}
+\begin{tabular}{ll}
+\toprule
+版本 & 说明 \\
+\midrule
+\texttt{serial} & 串行基准版本 \\
+\texttt{serial\_avx} & 串行 + AVX 内层向量化 \\
+\texttt{mpi\_cyclic} & MPI 循环行划分版本 \\
+\texttt{mpi\_block} & MPI 连续块行划分版本 \\
+\texttt{mpi\_cyclic\_avx} & MPI 循环行划分 + AVX 版本 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+加速比定义为
+\[
+S=\frac{T_{serial}}{T_{parallel}}.
+\]
+程序在每一种进程数组合下都会先测量一次串行版本，并以该组串行时间计算加速比，这样可以减少不同运行批次之间的计时波动影响。完整原始数据保存在 \texttt{results.csv} 中。
+
+\section{实验结果}
+程序运行后生成 \texttt{results.csv}。所有版本的最大绝对误差均为 $0$，说明 MPI 结果与串行结果一致。表 \ref{tab:n1024} 给出最大测试规模 $n=1024$ 下不同进程数的主要结果，表 \ref{tab:best} 汇总不同规模下各版本的代表性或最优时间。
+
+\input{results_1024_table.tex}
+\input{best_table.tex}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{images/speedup_n1024.png}
+\caption{$n=1024$ 时不同 MPI 进程数下的加速比}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{images/process_time.png}
+\caption{$n=1024$ 时不同 MPI 进程数下的运行时间}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\textwidth]{images/time_curve.png}
+\caption{不同矩阵规模下各版本的代表性/最优运行时间}
+\end{figure}
+
+\section{结果分析}
+从正确性看，所有并行版本与串行版本之间的最大绝对误差均为 $0$，说明循环划分、块划分以及结合 AVX 的版本都保持了高斯消去计算结果的一致性。
+
+从性能看，MPI 并行在小规模矩阵上收益不明显。以 $n=256$ 为例，\texttt{mpi\_block} 的最优时间为 $0.5787$ ms，相对同批次串行版本加速比约为 $1.05$；\texttt{mpi\_cyclic\_avx} 反而慢于串行。这说明当矩阵规模较小时，每一轮广播主元行和进程同步的开销已经接近甚至超过行消去带来的并行收益。
+
+当规模增大到 $n=1024$ 时，MPI 版本开始表现出一定优势。\texttt{mpi\_cyclic} 在 4 进程下运行时间为 $36.2120$ ms，加速比约为 $1.25$；\texttt{mpi\_block} 在 8 进程下运行时间为 $38.0998$ ms，加速比约为 $1.26$。这说明对于更大的矩阵，行更新计算量增加，进程间分担下方行消去任务能够抵消一部分广播和同步开销。
+
+循环划分和块划分各有特点。循环划分把相邻行分散给不同进程，后期剩余行较少时负载更均衡；块划分让每个进程处理连续行，空间局部性更好，但后期可能出现负载不均。本次数据中，$n=1024$ 时 \texttt{mpi\_cyclic} 在 4 进程下较优，而 \texttt{mpi\_block} 在 8 进程下较优，说明二者差异会受到矩阵规模、进程数和缓存行为共同影响。
+
+AVX 与 MPI 的组合并没有取得稳定收益。\texttt{serial\_avx} 和 \texttt{mpi\_cyclic\_avx} 在本次数据中多数情况下慢于对应非 AVX 版本，可能原因包括：手写 AVX 版本增加了加载、存储和边界处理开销；每个进程同时读取主元行时，访存与缓存压力较高；MPI 广播主元行所带来的通信成本没有因 AVX 内层优化而减少。因此本实验说明，混合并行需要同时考虑计算、通信与访存，单独增加 SIMD 并不一定能带来整体加速。
+
+与 Pthread/OpenMP 相比，MPI 需要显式管理通信，尤其每一轮都要广播主元行，通信开销更加明显。但 MPI 模型更适合分布式内存平台，能够扩展到多节点环境。若后续继续优化，可以考虑非阻塞广播、流水线消去、二维块划分或 blocked Gaussian elimination，以减少通信次数并提高 cache 复用率。
+
+\section{汇编代码分析}
+通过生成并检查 \texttt{gauss\_mpi.s}，可以观察到 SIMD 指令和 MPI 相关符号。表 \ref{tab:asm} 给出了部分统计结果。
+
+\input{asm_table.tex}
+
+其中 \texttt{vdivpd} 对应双精度向量除法，主要用于主元行归一化；\texttt{vfnmadd213pd} 和 \texttt{vfnmadd132pd} 对应融合负乘加，可以完成 $A[i][j]-factor\times A[k][j]$ 的核心行消去；\texttt{xmm} 和 \texttt{ymm} 寄存器说明程序中确实生成了 SSE/AVX 相关向量指令。\texttt{MPI\_Bcast}、\texttt{MPI\_Barrier}、\texttt{MPI\_Init} 和 \texttt{MPI\_Finalize} 等符号说明程序包含 MPI 初始化、广播、同步和结束调用。
+
+\section{总结}
+本实验完成了普通高斯消去算法的基础 MPI 并行化。通过分析算法依赖关系可知，外层 $k$ 循环存在前后依赖，不适合直接并行；每一轮中下方各行的消去任务相互独立，适合按行划分给不同 MPI 进程。程序实现了循环行划分、连续块划分和循环划分结合 AVX 三个 MPI 版本，并保留串行和串行 AVX 版本作为对照。
+
+实验结果表明，MPI 并行的效果与问题规模和进程数密切相关。小规模矩阵中通信和同步开销较大，难以获得明显加速；在 $n=1024$ 的规模下，MPI 版本出现了一定加速，最高加速比约为 $1.26$。AVX 与 MPI 的组合在本次实验中没有稳定优于非 AVX MPI 版本，说明混合并行需要进一步优化访存、边界处理和通信流程。
+
+后续若继续改进，可以考虑按块划分矩阵、减少每轮广播的数据量、引入非阻塞通信、采用流水线算法、结合 OpenMP 形成 MPI + OpenMP + SIMD 混合并行，并在更大规模矩阵或多节点环境下测试可扩展性。
+
+\appendix
+\section{文件说明}
+\begin{itemize}
+    \item \texttt{src/main.cpp}：完整 C++/MPI 源代码；
+    \item \texttt{results.csv}：运行程序后生成的实验数据；
+    \item \texttt{gauss\_mpi.s}：编译器生成的汇编代码；
+    \item \texttt{results\_1024\_table.tex}、\texttt{best\_table.tex}、\texttt{asm\_table.tex}：由实验数据生成的表格；
+    \item \texttt{images/speedup\_n1024.png}、\texttt{images/process\_time.png}、\texttt{images/time\_curve.png}：实验图像；
+    \item \texttt{scripts/csv\_to\_latex.py}：将 CSV 结果转换为 LaTeX 表格；
+    \item \texttt{scripts/plot\_results.py}：根据实验结果生成图像；
+    \item \texttt{docs/AI\_QA\_record.md}：AI 辅助问答记录与自我点评；
+    \item \texttt{README.md}：项目介绍、编译与运行说明。
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{quinn} Michael J. Quinn. \textit{Parallel Computing: Theory and Practice}. McGraw-Hill, 1994.
+\bibitem{intel} Intel. Intel Intrinsics Guide. \url{https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html}.
+\bibitem{mpi} Message Passing Interface Forum. MPI: A Message-Passing Interface Standard.
+\bibitem{posix} IEEE and The Open Group. POSIX Threads Programming Interface.
+\end{thebibliography}
+
+\end{document}

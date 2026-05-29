@@ -1,0 +1,27 @@
+\begin{table}[H]
+\centering
+\small
+\caption{各规模下不同版本的代表性/最优运行时间汇总}
+\label{tab:best}
+\begin{tabular}{rrrrr}
+\toprule
+$n$ & 进程数 & 版本 & 时间/ms & 相对 serial 加速比 \\
+\midrule
+256 & 1 & \texttt{serial} & 0.6221 & 1.0000 \\ 
+256 & 1 & \texttt{serial\_avx} & 1.2133 & 0.5127 \\ 
+256 & 8 & \texttt{mpi\_cyclic} & 0.6196 & 1.0098 \\ 
+256 & 2 & \texttt{mpi\_block} & 0.5787 & 1.0522 \\ 
+256 & 8 & \texttt{mpi\_cyclic\_avx} & 0.7654 & 0.8175 \\ 
+512 & 1 & \texttt{serial} & 5.4481 & 1.0000 \\ 
+512 & 1 & \texttt{serial\_avx} & 10.7547 & 0.5066 \\ 
+512 & 1 & \texttt{mpi\_cyclic} & 5.5713 & 0.9779 \\ 
+512 & 1 & \texttt{mpi\_block} & 5.6440 & 0.9653 \\ 
+512 & 4 & \texttt{mpi\_cyclic\_avx} & 8.9234 & 0.6582 \\ 
+1024 & 1 & \texttt{serial} & 45.3706 & 1.0000 \\ 
+1024 & 1 & \texttt{serial\_avx} & 85.8053 & 0.5288 \\ 
+1024 & 4 & \texttt{mpi\_cyclic} & 36.2120 & 1.2486 \\ 
+1024 & 8 & \texttt{mpi\_block} & 38.0998 & 1.2590 \\ 
+1024 & 8 & \texttt{mpi\_cyclic\_avx} & 46.5798 & 1.0298 \\ 
+\bottomrule
+\end{tabular}
+\end{table}
